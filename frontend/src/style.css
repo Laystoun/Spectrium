@@ -16,6 +16,8 @@
     --search-button-hover: #7638e6;
     --address-input-placeholder: #333333;
     --search-btn-text: #ffffff;
+    --left-width: 148px;
+    --right-width: 280px;
 }
 [data-theme="dark"] {
     --bg-main: #1c1a2e;
@@ -37,6 +39,12 @@
 [data-theme="dark"] .copy-button img,
 [data-theme="dark"] .network-selector img:last-child {
     filter: invert(1);
+}
+
+::view-transition-old(root),
+::view-transition-new(root) {
+    animation: none;
+    mix-blend-mode: normal;
 }
 
 body {
@@ -89,7 +97,7 @@ body {
     display: flex;
     flex-direction: column;
     gap: 6px;
-    width: 148px;
+    width: var(--left-width, 148px);
     margin: 12px;
     height: calc(100vh - 24px);
     padding: 6px 4px;
@@ -136,13 +144,39 @@ body {
 
 .sidebar.left {
     transition: width 0.3s ease, height 0.3s ease;
+    position: relative;
 }
+
+.resizer.left {
+    position:absolute;
+    top:0;
+    bottom: 0;
+    right: 0;
+    width: 6px;
+    cursor: col-resize;
+}
+
+.resizer.right {
+    position:absolute;
+    top:0;
+    bottom: 0;
+    left: 0;
+    width: 6px;
+    cursor: col-resize;
+}
+
+.resizing, .resizing * {
+    transition: none !important;
+    user-select: none;
+    cursor: col-resize !important;
+}
+
+
 
 .sidebar.left.collapsed {
     width: 48px;
     height: 44px;
 }
-
 
 
 /* Search menu */
@@ -280,7 +314,8 @@ body {
 }
 
 .sidebar.right {
-    width: 280px;
+    position: relative;
+    width: var(--right-width, 280px);
     flex-shrink: 0;
     gap: 12px;
     padding: 8px;
