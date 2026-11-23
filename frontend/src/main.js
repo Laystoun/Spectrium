@@ -1,24 +1,32 @@
 import './style.css';
 import { GetTransfers } from '../wailsjs/go/main/App'
 
-const buildBtn = document.getElementById("start-build")
-const addressInput = document.getElementById("input-address")
+const closeLeftSidebar = document.querySelector(".close-sidebar")
 
-buildBtn.addEventListener('click', () => {
-    const address = addressInput.value;
-    const list = document.getElementById('transfers');
+closeLeftSidebar.addEventListener('click', () => {
+    const leftSidebar = document.querySelector(".sidebar.left")
+    leftSidebar.classList.toggle("collapsed")
+})
 
-    GetTransfers(address).then((transfers) => {
-        document.querySelector('p').textContent = `Адрес: ${address}`;
-        list.innerHTML = '';
+const swapThemeIcon = document.querySelector(".theme-icon")
 
-        transfers.forEach((t, i) => {
-            const li = document.createElement('li');
-            const sol = (t.Amount / 1_000_000_000).toFixed(4);
-            li.textContent = `Перевод ${i + 1}: ${t.From} -> ${t.To}: ${sol} SOL`;
-            list.appendChild(li);
-        });
-    }).catch((err) => {
-        document.querySelector('p').textContent = `Ошибка: ${err}`;
-    });
-});
+swapThemeIcon.addEventListener('click', () => {
+    const thisTheme = document.documentElement.dataset.theme
+    const newTheme = thisTheme === "dark" ? "light" : "dark"
+
+    const domRect = swapThemeIcon.getBoundingClientRect()
+    const x = domRect.left + domRect.width / 2
+    const y = domRect.top + domRect.height / 2
+    const radius = Math.hypot(Math.max(x, innerWidth - x), Math.max(y, innerHeight - y))
+
+    const transition = document.startViewTransition(() => {
+        document.documentElement.dataset.theme = newTheme
+    })
+
+    transition.ready.then(() => {
+        document.documentElement.animate(
+            { clipPath: [`circle(0px at ${x}px ${y}px)`, `circle(${radius}px at ${x}px ${y}px)`] },
+            { duration: 600, easing: "ease-in-out", pseudoElement: "::view-transition-new(root)" }
+        )
+    })
+})

@@ -1,19 +1,90 @@
 <!DOCTYPE html>
-<html lang="en">
 <head>
-    <meta charset="UTF-8"/>
-    <meta content="width=device-width, initial-scale=1.0" name="viewport"/>
-    <title>spectrium</title>
+    <meta charset="UTF-8">
+    <title>Spectrium</title>
+    <link href="https://fonts.bunny.net/css?family=roboto-mono:400,500&display=swap" rel="stylesheet">
 </head>
+
 <body>
-    <div id="app" class="card main-card">
-      <h1 class="h1">Граф транзакций</h1>
-      <p>Выберите адрес для анализа.</p>
-      <input id="input-address" type="text" placeholder="Адрес">
-      <button id="start-build" class="button build-btn">Построить</button>
+    <script type="module" src="/src/main.js"></script>
+    <!-- Left sidebar -->
+    <div class="sidebar left">
+        <div class="sidebar-header">
+            <img class="icon theme-icon" src="src/assets/images/ic_moon.svg">
+            <img class="icon close-sidebar" src="src/assets/images/ic_close-sidebar.svg">
+        </div>
+        <button class="left-side-button settings">
+            <img src="src/assets/images/ic_settings.svg">
+            <span>Settings</span>
+        </button>
+        <button class="left-side-button about">
+            <img src="src/assets/images/ic_about.svg">
+            <span>About</span>
+        </button>
     </div>
 
-    <ul id="transfers"></ul>
-<script src="./src/main.js" type="module"></script>
+    <!-- Search Menu -->
+    <div class="search-menu">
+        <div class="input-address-card">
+            <h2 class="input-title">Enter address</h2>
+            <div class="input-field-wrapper">
+                <input type="text" class="address-input" placeholder="6aqJP98Ym...">
+                <button class="network-selector">
+                    <img class="icon select-network" src="src/assets/images/ic_solana.svg">
+                    <img src="src/assets/images/ic_arrow_down.svg">
+                </button>
+            </div>
+
+            <button type="button" class="search-button">Search</button>
+        </div>
+    </div>
+
+    <!-- Right Sidebar -->
+    <div class="sidebar right">
+        <div class="info-card tx-header">
+            <h3 class="info-card-title">Transaction info</h3>
+            <div class="tx-header-row">
+                <span class="tx-network">
+                    <img class="icon network" src="src/assets/images/ic_solana.svg">
+                    <span data-field="network-name">Solana</span>
+                </span>
+                <span class="tx-divider"></span>
+                <span class="tx-address" data-field="header-address">6aqJ....CXRE</span>
+            </div>
+        </div>
+
+        <div class="info-card">
+            <div class="card-accent"></div>
+            <h4 class="info-card-title">Signature</h4>
+            <div class="info-row">
+                <span>Address: <span data-field="signature-address">1a2b3c4d5e6f71a2b...</span></span>
+                <button class="copy-button" data-copy="signature-address">
+                    <img class="icon copy" src="src/assets/images/ic_copy.svg">
+                </button>
+            </div>
+            <p class="info-line">Current Balance: <span data-field="current-balance">0.384</span></p>
+            <p class="info-line">Transactions count: <span data-field="transactions-count">26</span></p>
+            <p class="info-line">In: <span data-field="income">+23.233</span></p>
+            <p class="info-line">Out: <span data-field="outcome">-22.123</span></p>
+        </div>
+
+        <div class="hub-section hidden">
+            <h4 class="info-card-title">Possibly Hub</h4>
+            <div class="info-card">
+                <div class="card-accent"></div>
+                <div class="info-row">
+                    <span>From: <span data-field="hub-from">6aqJP98YmnJ6PJGKn...</span></span>
+                    <button class="copy-button" data-copy="hub-from">
+                        <img class="icon copy" src="src/assets/images/ic_copy.svg">
+                    </button>
+                </div>
+                <div class="info-row">
+                    <span>To: <span data-field="hub-to">8RB51tMPJgbnwRAbCXR...</span></span>
+                    <button class="copy-button" data-copy="hub-to">
+                        <img class="icon copy" src="src/assets/images/ic_copy.svg">
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
 </body>
-</html>
