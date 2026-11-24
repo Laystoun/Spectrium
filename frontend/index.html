@@ -24,19 +24,30 @@
         </button>
     </div>
 
-    <!-- Search Menu -->
-    <div class="search-menu">
-        <div class="input-address-card">
-            <h2 class="input-title">Enter address</h2>
-            <div class="input-field-wrapper">
-                <input type="text" class="address-input" placeholder="6aqJP98Ym...">
-                <button class="network-selector">
-                    <img class="icon select-network" src="src/assets/images/ic_solana.svg">
-                    <img src="src/assets/images/ic_arrow_down.svg">
-                </button>
-            </div>
+    <div class="main-area">
+        <div class="tab-bar">
+            <div class="tab-list">
 
-            <button type="button" class="search-button">Search</button>
+            </div>
+            <button class="add-tab-button">
+                <img class="img-add-tab-button" src="src/assets/images/ic_plus.svg">
+            </button>
+        </div>
+
+        <!-- Search Menu -->
+        <div class="search-menu">
+            <div class="input-address-card">
+                <h2 class="input-title">Enter address</h2>
+                <div class="input-field-wrapper">
+                    <input type="text" class="address-input" placeholder="6aqJP98Ym...">
+                    <button class="network-selector">
+                        <img class="icon-select-network" src="src/assets/images/ic_solana.svg">
+                        <img src="src/assets/images/ic_arrow_down.svg">
+                    </button>
+                </div>
+
+                <button type="button" class="search-button">Search</button>
+            </div>
         </div>
     </div>
 
@@ -47,7 +58,7 @@
             <h3 class="info-card-title">Transaction info</h3>
             <div class="tx-header-row">
                 <span class="tx-network">
-                    <img class="icon network" src="src/assets/images/ic_solana.svg">
+                    <img class="icon-network" src="src/assets/images/ic_solana.svg">
                     <span data-field="network-name">Solana</span>
                 </span>
                 <span class="tx-divider"></span>
@@ -89,4 +100,19 @@
             </div>
         </div>
     </div>
+
+    <template id="tab-template">
+        <div class="tab">
+            <div class="tab-info">
+                <div class="tab-header">
+                    <span class="tab-network-name">Solana</span>
+                    <img class="tab-network-icon" src="src/assets/images/ic_solana.svg">
+                </div>
+                <span class="tab-address">6aqJ....CXRE</span>
+            </div>
+            <button class="icon tab-close">
+                <img src="src/assets/images/ic_close.svg">
+            </button>
+        </div>
+    </template>
 </body>
