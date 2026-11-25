@@ -5,3 +5,7 @@
 export function GetTransfers(arg1) {
   return window['go']['main']['App']['GetTransfers'](arg1);
 }
+
+export function GetWalletTransactions(arg1, arg2) {
+  return window['go']['main']['App']['GetWalletTransactions'](arg1, arg2);
+}

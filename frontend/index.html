@@ -49,10 +49,27 @@
                 <button type="button" class="search-button">Search</button>
             </div>
         </div>
+
+        <div class="limit-menu hidden">
+            <div class="input-address-card">
+                <h2 class="input-title">Transactions per address</h2>
+                <div class="input-field-wrapper">
+                    <input type="number" class="address-input limit-input" min="1" max="50" value="10">
+                </div>
+                <p class="limit-error hidden"></p>
+                <button type="button" class="search-button continue-button">Continue</button>
+            </div>
+        </div>
+
+        <div class="loading-menu hidden">
+            <p class="loading-text">Loading...</p>
+        </div>
+
+        <div class="graph-view hidden"></div>
     </div>
 
     <!-- Right Sidebar -->
-    <div class="sidebar right">
+    <div class="sidebar right closed">
         <div class="resizer right" data-side="right"></div>
         <div class="info-card tx-header">
             <h3 class="info-card-title">Transaction info</h3>
@@ -62,7 +79,7 @@
                     <span data-field="network-name">Solana</span>
                 </span>
                 <span class="tx-divider"></span>
-                <span class="tx-address" data-field="header-address">6aqJ....CXRE</span>
+                <span class="tx-address" data-field="header-address">-</span>
             </div>
         </div>
 
@@ -70,34 +87,30 @@
             <div class="card-accent"></div>
             <h4 class="info-card-title">Signature</h4>
             <div class="info-row">
-                <span>Address: <span data-field="signature-address">1a2b3c4d5e6f71a2b...</span></span>
-                <button class="copy-button" data-copy="signature-address">
+                <span data-field="signature">-</span>
+                <button class="copy-button" data-copy-field="signature">
                     <img class="icon copy" src="src/assets/images/ic_copy.svg">
                 </button>
             </div>
-            <p class="info-line">Current Balance: <span data-field="current-balance">0.384</span></p>
-            <p class="info-line">Transactions count: <span data-field="transactions-count">26</span></p>
-            <p class="info-line">In: <span data-field="income">+23.233</span></p>
-            <p class="info-line">Out: <span data-field="outcome">-22.123</span></p>
+            <p class="info-line">Time: <span data-field="time">-</span></p>
+            <p class="info-line">Status: <span data-field="status">-</span></p>
+            <p class="info-line">Net: <span data-field="net">-</span></p>
+            <p class="info-line">Fee: <span data-field="fee">-</span></p>
+            <p class="info-line">Direction: <span data-field="direction">-</span></p>
+            <p class="info-line">In: <span data-field="income">-</span></p>
+            <p class="info-line">Out: <span data-field="outcome">-</span></p>
         </div>
 
-        <div class="hub-section hidden">
-            <h4 class="info-card-title">Possibly Hub</h4>
-            <div class="info-card">
-                <div class="card-accent"></div>
-                <div class="info-row">
-                    <span>From: <span data-field="hub-from">6aqJP98YmnJ6PJGKn...</span></span>
-                    <button class="copy-button" data-copy="hub-from">
-                        <img class="icon copy" src="src/assets/images/ic_copy.svg">
-                    </button>
-                </div>
-                <div class="info-row">
-                    <span>To: <span data-field="hub-to">8RB51tMPJgbnwRAbCXR...</span></span>
-                    <button class="copy-button" data-copy="hub-to">
-                        <img class="icon copy" src="src/assets/images/ic_copy.svg">
-                    </button>
-                </div>
-            </div>
+        <div class="info-card">
+            <div class="card-accent"></div>
+            <h4 class="info-card-title">Transfers</h4>
+            <div class="transfer-list"></div>
+        </div>
+
+        <div class="info-card">
+            <div class="card-accent"></div>
+            <h4 class="info-card-title">Token changes</h4>
+            <div class="token-list"></div>
         </div>
     </div>
 

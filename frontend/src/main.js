@@ -1,5 +1,8 @@
 import './style.css';
 import { GetTransfers } from '../wailsjs/go/main/App'
+import { GetWalletTransactions } from '../wailsjs/go/main/App'
+import { setGraphData, selectNode, onNodeSelect, updateTheme } from './graph.js'
+import { buildGraphData, formatSol, shortAddress } from './graphData.js'
 import sunIcon from './assets/images/ic_sun.svg'
 import moonIcon from './assets/images/ic_moon.svg'
 
@@ -20,34 +23,47 @@ if (savedTheme != null) {
     document.documentElement.dataset.theme = savedTheme
     onSetTheme(savedTheme)
 }
+updateTheme()
 
 closeLeftSidebar.addEventListener('click', () => {
     const leftSidebar = document.querySelector(".sidebar.left")
     leftSidebar.classList.toggle("collapsed")
 })
 
-swapThemeIcon.addEventListener('click', () => {
-    const thisTheme = document.documentElement.dataset.theme
-    const newTheme = thisTheme === "dark" ? "light" : "dark"
+const THEME_WAVE_MS = 300
 
-    const domRect = swapThemeIcon.getBoundingClientRect()
-    const x = domRect.left + domRect.width / 2
-    const y = domRect.top + domRect.height / 2
+swapThemeIcon.addEventListener('click', () => {
+    const root = document.documentElement
+    const newTheme = root.dataset.theme === "dark" ? "light" : "dark"
+
+    const apply = () => {
+        root.dataset.theme = newTheme
+        localStorage.setItem("theme", newTheme)
+        onSetTheme(newTheme)
+        updateTheme()
+    }
+
+    if (!document.startViewTransition) {
+        apply()
+        return
+    }
+
+    const rect = swapThemeIcon.getBoundingClientRect()
+    const x = rect.left + rect.width / 2
+    const y = rect.top + rect.height / 2
     const radius = Math.hypot(Math.max(x, innerWidth - x), Math.max(y, innerHeight - y))
 
-    const transition = document.startViewTransition(() => {
-        document.documentElement.dataset.theme = newTheme
-        localStorage.setItem("theme", newTheme)
-    })
-
-    onSetTheme(newTheme)
+    root.classList.add("theme-switching")
+    const transition = document.startViewTransition(apply)
 
     transition.ready.then(() => {
-        document.documentElement.animate(
+        root.animate(
             { clipPath: [`circle(0px at ${x}px ${y}px)`, `circle(${radius}px at ${x}px ${y}px)`] },
-            { duration: 600, easing: "ease-in-out", pseudoElement: "::view-transition-new(root)" }
+            { duration: THEME_WAVE_MS, easing: "ease-in-out", pseudoElement: "::view-transition-new(root)" }
         )
-    })
+    }).catch(() => {})
+
+    transition.finished.finally(() => root.classList.remove("theme-switching"))
 })
 
 const minWidth = 140
@@ -175,11 +191,17 @@ function renderTabs() {
         )
     }
 
+    for (const tab of state.tabs) {
+        const el = tabElements.get(tab.id)
+        el.querySelector(".tab-address").textContent = tab.address ? shortAddress(tab.address) : "New tab"
+    }
+
     for (const [id, el] of tabElements) {
         el.classList.toggle("active", id === state.activeTabId)
     }
 
     tabBar.classList.toggle("empty", tabElements.size === 0)
+    renderScreen()
 }
 
 const closeTab = (id) => {
@@ -212,19 +234,252 @@ const closeTab = (id) => {
     })
 }
 
-renderTabs()
+const searchMenu = document.querySelector(".search-menu")
+const limitMenu = document.querySelector(".limit-menu")
+const loadingMenu = document.querySelector(".loading-menu")
+const graphView = document.querySelector(".graph-view")
+const rightSidebar = document.querySelector(".sidebar.right")
 
-addTabButton.addEventListener("click", () => {
+const addressInput = document.querySelector(".search-menu .address-input")
+const addressWrapper = document.querySelector(".search-menu .input-field-wrapper")
+const searchButton = document.querySelector(".search-menu .search-button")
+
+const limitInput = document.querySelector(".limit-input")
+const limitError = document.querySelector(".limit-error")
+const continueButton = document.querySelector(".continue-button")
+
+const ADDRESS_PATTERN = /^[1-9A-HJ-NP-Za-km-z]{32,44}$/
+const DEFAULT_LIMIT = 10
+const MAX_LIMIT = 50
+
+let shownKey = null
+let shownGraphData = null
+
+const getActiveTab = () => state.tabs.find(tab => tab.id === state.activeTabId)
+const findTab = (id) => state.tabs.find(tab => tab.id === id)
+const field = (name) => rightSidebar.querySelector(`[data-field="${name}"]`)
+
+const formatToken = (value) => value.toLocaleString("en-US", { maximumFractionDigits: 6 })
+
+function createTokenItem(token) {
+    const row = document.createElement("div")
+    row.className = "transfer-row"
+
+    const mint = document.createElement("span")
+    mint.className = "transfer-address"
+    mint.textContent = shortAddress(token.mint)
+    mint.title = token.mint
+
+    const amount = document.createElement("span")
+    amount.className = "transfer-amount " + (token.amount > 0 ? "dir-in" : "dir-out")
+    amount.textContent = (token.amount > 0 ? "+" : "-") + formatToken(Math.abs(token.amount))
+
+    row.append(mint, amount)
+    return row
+}
+
+function createTransferItem(transfer, address) {
+    const item = document.createElement("div")
+    item.className = "transfer-item"
+
+    for (const [label, value] of [["From", transfer.from], ["To", transfer.to]]) {
+        const row = document.createElement("div")
+        row.className = "transfer-row"
+
+        const name = document.createElement("span")
+        name.textContent = label
+
+        const addr = document.createElement("span")
+        addr.className = "transfer-address"
+        addr.textContent = value === address ? "This wallet" : shortAddress(value)
+        addr.title = value
+        addr.classList.toggle("is-main", value === address)
+
+        row.append(name, addr)
+        item.append(row)
+    }
+
+    const incoming = transfer.to === address
+    const amount = document.createElement("div")
+    amount.className = "transfer-amount " + (incoming ? "dir-in" : "dir-out")
+    amount.textContent = (incoming ? "+" : "-") + formatSol(transfer.amount) + " SOL"
+    item.append(amount)
+
+    return item
+}
+
+function fillTxPanel(tab, node) {
+    field("network-name").textContent = "Solana"
+    field("header-address").textContent = shortAddress(tab.address)
+    field("signature").textContent = node.id
+    field("time").textContent = node.blockTime ? new Date(node.blockTime * 1000).toLocaleString("ru-RU") : "-"
+    field("direction").textContent =
+        { in: "Incoming", out: "Outgoing", none: "No SOL change" }[node.direction]
+
+
+    field("status").textContent = node.failed ? "Failed" : "Success"
+    field("net").textContent =
+        (node.delta > 0 ? "+" : node.delta < 0 ? "-" : "") + formatSol(Math.abs(node.delta)) + " SOL"
+    field("fee").textContent = formatSol(node.fee) + " SOL"
+    field("income").textContent = node.incoming > 0 ? "+" + formatSol(node.incoming) + " SOL" : "0"
+    field("outcome").textContent = node.outgoing > 0 ? "-" + formatSol(node.outgoing) + " SOL" : "0"
+
+    const list = rightSidebar.querySelector(".transfer-list")
+    if (node.transfers.length === 0) {
+        const empty = document.createElement("p")
+        empty.className = "transfer-empty"
+        empty.textContent = "No direct SOL transfers (program interaction)"
+        list.replaceChildren(empty)
+    } else {
+        list.replaceChildren(
+            ...node.transfers.map(transfer => createTransferItem(transfer, tab.address))
+        )
+    }
+
+    const tokenList = rightSidebar.querySelector(".token-list")
+    if (node.tokens.length === 0) {
+        const empty = document.createElement("p")
+        empty.className = "transfer-empty"
+        empty.textContent = "No token changes"
+        tokenList.replaceChildren(empty)
+    } else {
+        tokenList.replaceChildren(...node.tokens.map(createTokenItem))
+    }
+}
+
+function renderScreen() {
+    const tab = getActiveTab()
+    const stage = tab ? tab.stage : null
+    const key = tab ? tab.id + ":" + tab.stage : null
+    const changed = key !== shownKey
+    shownKey = key
+
+    searchMenu.classList.toggle("hidden", stage !== "input")
+    limitMenu.classList.toggle("hidden", stage !== "limit")
+    loadingMenu.classList.toggle("hidden", stage !== "loading")
+    graphView.classList.toggle("hidden", stage !== "graph")
+
+    const selected = stage === "graph" && tab.selectedId
+        ? tab.graphData.nodes.find(node => node.id === tab.selectedId)
+        : null
+    rightSidebar.classList.toggle("closed", !selected)
+    rightSidebar.inert = !selected
+
+    if (changed && stage === "input") {
+        addressInput.value = ""
+        addressWrapper.classList.remove("invalid")
+    }
+
+    if (changed && stage === "limit") {
+        limitInput.value = tab.limit
+        limitError.textContent = tab.error ?? ""
+        limitError.classList.toggle("hidden", !tab.error)
+    }
+
+    if (stage === "graph") {
+        if (shownGraphData !== tab.graphData) {
+            shownGraphData = tab.graphData
+            setGraphData(tab.graphData)
+        }
+        selectNode(tab.selectedId)
+    }
+
+    if (selected) fillTxPanel(tab, selected)
+}
+
+function submitAddress() {
+    const tab = getActiveTab()
+    if (!tab) return
+
+    const value = addressInput.value.trim()
+    if (!ADDRESS_PATTERN.test(value)) {
+        addressWrapper.classList.add("invalid")
+        return
+    }
+
+    tab.address = value
+    tab.stage = "limit"
+    tab.error = null
+    renderTabs()
+}
+
+async function startLoading() {
+    const tab = getActiveTab()
+    if (!tab) return
+
+    const limit = Math.min(MAX_LIMIT, Math.max(1, parseInt(limitInput.value, 10) || DEFAULT_LIMIT))
+    tab.limit = limit
+    tab.stage = "loading"
+    tab.error = null
+    renderTabs()
+
+    try {
+        const transactions = await GetWalletTransactions(tab.address, limit)
+        if (!findTab(tab.id)) return
+
+        const data = buildGraphData(tab.address, transactions)
+        if (data.nodes.length === 1) {
+            tab.error = "No SOL transfers found in the last " + limit + " transactions"
+            tab.stage = "limit"
+        } else {
+            tab.graphData = data
+            tab.selectedId = null
+            tab.stage = "graph"
+        }
+    } catch (err) {
+        if (!findTab(tab.id)) return
+        tab.error = String(err)
+        tab.stage = "limit"
+    }
+
+    renderTabs()
+}
+
+searchButton.addEventListener("click", submitAddress)
+addressInput.addEventListener("keydown", (event) => {
+    if (event.key === "Enter") submitAddress()
+})
+addressInput.addEventListener("input", () => addressWrapper.classList.remove("invalid"))
+
+continueButton.addEventListener("click", startLoading)
+limitInput.addEventListener("keydown", (event) => {
+    if (event.key === "Enter") startLoading()
+})
+
+onNodeSelect((node) => {
+    const tab = getActiveTab()
+    if (!tab || tab.stage !== "graph") return
+    tab.selectedId = node && node.type === "tx" ? node.id : null
+    renderScreen()
+})
+
+rightSidebar.addEventListener("click", (event) => {
+    const button = event.target.closest(".copy-button")
+    if (!button) return
+    navigator.clipboard.writeText(field(button.dataset.copyField).textContent)
+})
+
+function addTab() {
     flip(() => {
         const id = nextTabId++
 
         state.tabs.push({
             id: id,
-            address: null
+            network: "solana",
+            address: null,
+            stage: "input",
+            limit: DEFAULT_LIMIT,
+            graphData: null,
+            selectedId: null,
+            error: null
         })
 
         state.activeTabId = id
 
         renderTabs()
     })
-})
+}
+
+addTabButton.addEventListener("click", addTab)
+
+if (state.tabs.length === 0) addTab()

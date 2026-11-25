@@ -1,18 +1,35 @@
 package main
 
 import (
+	"context"
+	"log"
+	"sync"
+	"time"
+
 	"spectrium/internal/helius"
 	"spectrium/internal/rpc/solana"
-
-	"context"
 )
 
-// App struct
 type App struct {
 	ctx context.Context
 }
 
-// NewApp creates a new App application struct
+type TransferView struct {
+	From   string `json:"from"`
+	To     string `json:"to"`
+	Amount uint64 `json:"amount"`
+}
+
+type TxView struct {
+	Signature string         `json:"signature"`
+	Blocktime int64          `json:"blockTime"`
+	Fee       uint64         `json:"fee"`
+	Delta     int64          `json:"delta"`
+	Failed    bool           `json:"failed"`
+	Transfers []TransferView `json:"transfers"`
+	Tokens []solana.TokenDelta `json:"tokens"`
+}
+
 func NewApp() *App {
 	return &App{}
 }
@@ -48,8 +65,101 @@ func (a *App) GetTransfers(address string) ([]solana.Transfer, error) {
 	return all, nil
 }
 
-// startup is called when the app starts. The context is saved
-// so we can call the runtime methods
+func fetchTx(ctx context.Context, c *solana.Client, sig string) (*solana.Transaction, error) {
+	var err error
+	for attempt := 0; attempt < 3; attempt++ {
+		var tx *solana.Transaction
+		tx, err = c.GetTransaction(ctx, sig)
+		if err == nil {
+			return tx, nil
+		}
+		select {
+		case <-ctx.Done():
+			return nil, ctx.Err()
+		case <-time.After(time.Duration(attempt+1) * 400 * time.Millisecond):
+		}
+	}
+	return nil, err
+}
+
+func buildTxView(s solana.SignatureInfo, tx *solana.Transaction, address string) TxView {
+	transfers, err := solana.ExtractTransfers(tx)
+	if err != nil {
+		log.Printf("ExtractTransfers %s: %v", s.Signature, err)
+	}
+
+	views := make([]TransferView, 0, len(transfers))
+	for _, t := range transfers {
+		views = append(views, TransferView{From: t.From, To: t.To, Amount: t.Amount})
+	}
+
+	var blockTime int64
+	if s.BlockTime != nil {
+		blockTime = *s.BlockTime
+	}
+
+	return TxView{
+		Signature: s.Signature,
+		Blocktime: blockTime,
+		Fee:       tx.Meta.Fee,
+		Delta:     solana.WalletDelta(tx, address),
+		Failed:    tx.Meta.Err != nil,
+		Transfers: views,
+		Tokens: solana.WalletTokenDeltas(tx, address),
+	}
+}
+
+func (a *App) GetWalletTransactions(address string, limit int) ([]TxView, error) {
+	url, err := helius.GetHeliusApiUrl()
+	if err != nil {
+		return nil, err
+	}
+	client := solana.NewClient(url)
+
+	sigs, err := client.GetSignaturesForAddress(a.ctx, address, limit)
+	if err != nil {
+		return nil, err
+	}
+
+	results := make([]*TxView, len(sigs))
+	errs := make([]error, len(sigs))
+	sem := make(chan struct{}, 4)
+	var wg sync.WaitGroup
+
+	for i, s := range sigs {
+		wg.Add(1)
+		go func(i int, s solana.SignatureInfo) {
+			defer wg.Done()
+			sem <- struct{}{}
+			defer func() { <-sem }()
+
+			tx, err := fetchTx(a.ctx, client, s.Signature)
+			if err != nil {
+				errs[i] = err
+				return
+			}
+			v := buildTxView(s, tx, address)
+			results[i] = &v
+		}(i, s)
+	}
+	wg.Wait()
+
+	res := make([]TxView, 0, len(sigs))
+	var lastErr error
+	for i := range sigs {
+		if results[i] != nil {
+			res = append(res, *results[i])
+		} else if errs[i] != nil {
+			log.Printf("getTransaction %s: %v", sigs[i].Signature, errs[i])
+			lastErr = errs[i]
+		}
+	}
+	if len(res) == 0 && lastErr != nil {
+		return nil, lastErr
+	}
+	return res, nil
+}
+
 func (a *App) startup(ctx context.Context) {
 	a.ctx = ctx
 }
