@@ -27,7 +27,6 @@ type TxView struct {
 	Delta     int64          `json:"delta"`
 	Failed    bool           `json:"failed"`
 	Transfers []TransferView `json:"transfers"`
-	Tokens []solana.TokenDelta `json:"tokens"`
 }
 
 func NewApp() *App {
@@ -105,11 +104,19 @@ func buildTxView(s solana.SignatureInfo, tx *solana.Transaction, address string)
 		Delta:     solana.WalletDelta(tx, address),
 		Failed:    tx.Meta.Err != nil,
 		Transfers: views,
-		Tokens: solana.WalletTokenDeltas(tx, address),
 	}
 }
 
 func (a *App) GetWalletTransactions(address string, limit int) ([]TxView, error) {
+	return a.loadWalletTransactions(address, limit, 0)
+}
+
+
+func (a *App) GetWalletTransactionsSince(address string, limit int, since int64) ([]TxView, error) {
+	return a.loadWalletTransactions(address, limit, since)
+}
+
+func (a *App) loadWalletTransactions(address string, limit int, since int64) ([]TxView, error) {
 	url, err := helius.GetHeliusApiUrl()
 	if err != nil {
 		return nil, err
@@ -119,6 +126,16 @@ func (a *App) GetWalletTransactions(address string, limit int) ([]TxView, error)
 	sigs, err := client.GetSignaturesForAddress(a.ctx, address, limit)
 	if err != nil {
 		return nil, err
+	}
+
+	if since > 0 {
+		recent := make([]solana.SignatureInfo, 0, len(sigs))
+		for _, s := range sigs {
+			if s.BlockTime != nil && *s.BlockTime >= since {
+				recent = append(recent, s)
+			}
+		}
+		sigs = recent
 	}
 
 	results := make([]*TxView, len(sigs))
