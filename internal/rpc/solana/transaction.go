@@ -15,8 +15,6 @@ type Transaction struct {
 type Meta struct {
 	PreBalances       []uint64           `json:"preBalances"`
 	PostBalances      []uint64           `json:"postBalances"`
-	PreTokenBalances  []TokenBalance     `json:"preTokenBalances"`
-	PostTokenBalances []TokenBalance     `json:"postTokenBalances"`
 	Fee               uint64             `json:"fee"`
 	Err               *json.RawMessage   `json:"err"`
 	InnerInstructions []InnerInstruction `json:"innerInstructions"`
