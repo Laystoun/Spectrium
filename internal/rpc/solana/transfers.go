@@ -2,7 +2,6 @@ package solana
 
 import (
 	"encoding/json"
-	"math/big"
 )
 
 const SystemProgramID = "11111111111111111111111111111111"
@@ -87,45 +86,4 @@ func WalletDelta(tx *Transaction, address string) int64 {
 		}
 	}
 	return 0
-}
-
-func WalletTokenDeltas(tx *Transaction, owner string) []TokenDelta {
-	sums := map[string]*big.Int{}
-	decimals := map[string]int{}
-	order := []string{}
-
-	add := func(list []TokenBalance, negate bool) {
-		for _, b := range list {
-			if b.Owner != owner {
-				continue
-			}
-			amt, ok := new(big.Int).SetString(b.UITokenAmount.Amount, 10)
-			if !ok {
-				continue
-			}
-			if negate {
-				amt.Neg(amt)
-			}
-			if _, seen := sums[b.Mint]; !seen {
-				sums[b.Mint] = new(big.Int)
-				decimals[b.Mint] = b.UITokenAmount.Decimals
-				order = append(order, b.Mint)
-			}
-			sums[b.Mint].Add(sums[b.Mint], amt)
-		}
-	}
-	add(tx.Meta.PostTokenBalances, false)
-	add(tx.Meta.PreTokenBalances, true)
-
-	deltas := []TokenDelta{}
-	for _, mint := range order {
-		if sums[mint].Sign() == 0 {
-			continue
-		}
-		scale := new(big.Int).Exp(big.NewInt(10), big.NewInt(int64(decimals[mint])), nil)
-		f := new(big.Float).Quo(new(big.Float).SetInt(sums[mint]), new(big.Float).SetInt(scale))
-		v, _ := f.Float64()
-		deltas = append(deltas, TokenDelta{Mint: mint, Amount: v})
-	}
-	return deltas
 }
