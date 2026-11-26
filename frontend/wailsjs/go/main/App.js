@@ -9,3 +9,7 @@ export function GetTransfers(arg1) {
 export function GetWalletTransactions(arg1, arg2) {
   return window['go']['main']['App']['GetWalletTransactions'](arg1, arg2);
 }
+
+export function GetWalletTransactionsSince(arg1, arg2, arg3) {
+  return window['go']['main']['App']['GetWalletTransactionsSince'](arg1, arg2, arg3);
+}

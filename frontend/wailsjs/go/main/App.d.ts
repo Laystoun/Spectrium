@@ -6,3 +6,5 @@ import {main} from '../models';
 export function GetTransfers(arg1:string):Promise<Array<solana.Transfer>>;
 
 export function GetWalletTransactions(arg1:string,arg2:number):Promise<Array<main.TxView>>;
+
+export function GetWalletTransactionsSince(arg1:string,arg2:number,arg3:number):Promise<Array<main.TxView>>;

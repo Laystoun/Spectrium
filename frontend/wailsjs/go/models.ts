@@ -23,7 +23,6 @@ export namespace main {
 	    delta: number;
 	    failed: boolean;
 	    transfers: TransferView[];
-	    tokens: solana.TokenDelta[];
 	
 	    static createFrom(source: any = {}) {
 	        return new TxView(source);
@@ -37,7 +36,6 @@ export namespace main {
 	        this.delta = source["delta"];
 	        this.failed = source["failed"];
 	        this.transfers = this.convertValues(source["transfers"], TransferView);
-	        this.tokens = this.convertValues(source["tokens"], solana.TokenDelta);
 	    }
 	
 		convertValues(a: any, classs: any, asMap: boolean = false): any {
@@ -63,20 +61,6 @@ export namespace main {
 
 export namespace solana {
 	
-	export class TokenDelta {
-	    mint: string;
-	    amount: number;
-	
-	    static createFrom(source: any = {}) {
-	        return new TokenDelta(source);
-	    }
-	
-	    constructor(source: any = {}) {
-	        if ('string' === typeof source) source = JSON.parse(source);
-	        this.mint = source["mint"];
-	        this.amount = source["amount"];
-	    }
-	}
 	export class Transfer {
 	    From: string;
 	    To: string;
