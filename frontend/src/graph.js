@@ -1,3 +1,13 @@
+import { reportError } from './diagnostics.js'
+
+function redraw() {
+    try {
+        if (typeof graph.refresh === "function") graph.refresh()
+    } catch (err) {
+        reportError("graph.refresh", err)
+    }
+}
+
 import ForceGraph from 'force-graph'
 
 const container = document.querySelector(".graph-view")
@@ -36,6 +46,7 @@ function readPalette() {
         incoming: get("--node-in"),
         outgoing: get("--node-out"),
         neutral: get("--node-neutral"),
+        hub: get("--node-hub"),
         selected: get("--node-selected"),
         link: get("--link-color"),
         label: get("--graph-label")
@@ -51,6 +62,7 @@ function directionColor(direction) {
 function nodeColor(node) {
     if (node.id === selectedId) return palette.selected
     if (node.type === "wallet") return palette.wallet
+    if (node.type === "hub") return palette.hub
     return directionColor(node.direction)
 }
 
@@ -64,6 +76,13 @@ function drawNode(node, ctx, globalScale) {
     ctx.arc(node.x, node.y, radius, 0, 2 * Math.PI)
     ctx.fillStyle = nodeColor(node)
     ctx.fill()
+
+    // хаб (биржа/DEX) выделяем контуром, чтобы отличался от обычных кошельков
+    if (node.type === "hub") {
+        ctx.lineWidth = 2 / globalScale
+        ctx.strokeStyle = palette.label
+        ctx.stroke()
+    }
 
     ctx.font = `${12 / globalScale}px "Roboto Mono", monospace`
     ctx.textAlign = "center"
@@ -97,7 +116,7 @@ function animateScales(now) {
         }
     }
 
-    graph.refresh()
+    redraw()
     scaleFrame = moving ? requestAnimationFrame(animateScales) : 0
 }
 
@@ -173,6 +192,7 @@ const graph = ForceGraph()(container)
 
 graph.d3Force("charge").strength(-250).distanceMax(700)
 graph.d3Force("link").distance(110).strength(0.3)
+if (typeof graph.autoPauseRedraw === "function") graph.autoPauseRedraw(false)
 
 new ResizeObserver(() => {
     if (container.clientWidth === 0 || container.clientHeight === 0) return
@@ -290,7 +310,7 @@ export function setGraphData(data) {
 
 export function selectNode(id) {
     selectedId = id
-    if (hasData) graph.refresh()
+    if (hasData) redraw()
 }
 
 export function onNodeSelect(handler) {
@@ -299,5 +319,5 @@ export function onNodeSelect(handler) {
 
 export function updateTheme() {
     palette = readPalette()
-    if (hasData) graph.refresh()
+    if (hasData) redraw()
 }

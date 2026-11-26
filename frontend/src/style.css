@@ -24,6 +24,7 @@
     --node-in: #1f9d57;
     --node-out: #d93a40;
     --node-selected: #f5a524;
+    --node-hub: #0ea5e9;
     --link-color: rgba(75, 43, 176, 0.3);
     --graph-label: #1a1a1a;
     --node-neutral: #8a8a9e;
@@ -47,6 +48,7 @@
     --node-in: #4cd48a;
     --node-out: #ff6b70;
     --node-selected: #ffc857;
+    --node-hub: #38bdf8;
     --link-color: rgba(157, 123, 255, 0.3);
     --graph-label: #ecebf7;
     --node-neutral: #9a97b8;
@@ -456,24 +458,24 @@ body {
     display: none !important;
 }
 
+/* Правая панель — оверлей поверх графа (position: fixed).
+   Она НЕ участвует в раскладке, поэтому контейнер графа не меняет размер
+   при открытии/закрытии, а canvas графа не очищается (это и давало мерцание). */
 .sidebar.right {
-    position: relative;
+    position: fixed;
+    top: 0;
+    right: 0;
+    z-index: 10;
     width: var(--right-width, 280px);
-    flex-shrink: 0;
     gap: 12px;
     padding: 8px;
     overflow-x: hidden;
     overflow-y: auto;
-    transition: width 0.3s ease, margin 0.3s ease, padding 0.3s ease,
-                opacity 0.25s ease, box-shadow 0.3s ease;
+    transition: transform 0.3s ease, opacity 0.25s ease;
 }
 
 .sidebar.right.closed {
-    width: 0;
-    margin-left: 0;
-    margin-right: 0;
-    padding-left: 0;
-    padding-right: 0;
+    transform: translateX(calc(100% + 24px));
     opacity: 0;
     box-shadow: none;
     pointer-events: none;
@@ -568,6 +570,11 @@ body {
     border: none;
     background: none;
     cursor: pointer;
+    transition: opacity 0.2s ease;
+}
+
+.copy-button.copied {
+    opacity: 0.35;
 }
 
 .copy-button img {
@@ -635,8 +642,62 @@ body {
     font-size: 13px;
 }
 
+.transfer-address-box {
+    display: flex;
+    align-items: center;
+    justify-content: flex-end;
+    flex-wrap: wrap;
+    gap: 4px 6px;
+    min-width: 0;
+}
+
 .transfer-address {
     font-family: var(--font-mono);
+}
+
+.transfer-address.is-hub {
+    color: var(--node-hub);
+    font-weight: 600;
+}
+
+.transfer-short {
+    font-family: var(--font-mono);
+    font-size: 12px;
+    opacity: 0.6;
+}
+
+.trace-button {
+    height: 30px;
+    margin-top: 4px;
+    border: none;
+    border-radius: 999px;
+    background: var(--accent);
+    color: var(--search-btn-text);
+    font-family: var(--font-mono);
+    font-size: 12px;
+    cursor: pointer;
+    transition: all 0.25s ease;
+}
+
+.trace-button:hover:not(:disabled) {
+    background: var(--search-button-hover);
+    transform: scale(0.97);
+}
+
+.trace-button:disabled {
+    opacity: 0.6;
+    cursor: default;
+}
+
+.trace-note {
+    margin: 4px 0 0;
+    font-size: 12px;
+    opacity: 0.8;
+}
+
+.trace-note.is-hub {
+    color: var(--node-hub);
+    opacity: 1;
 }
 
 .transfer-address.is-main {

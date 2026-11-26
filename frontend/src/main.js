@@ -1,10 +1,13 @@
+import './diagnostics.js'
 import './style.css';
-import { GetTransfers } from '../wailsjs/go/main/App'
-import { GetWalletTransactions } from '../wailsjs/go/main/App'
+import { reportError } from './diagnostics.js'
+import { GetWalletTransactions, GetWalletTransactionsSince } from '../wailsjs/go/main/App'
 import { setGraphData, selectNode, onNodeSelect, updateTheme } from './graph.js'
-import { buildGraphData, formatSol, shortAddress } from './graphData.js'
+import { buildGraphData, traceWallet, formatSol, shortAddress } from './graphData.js'
+import { getHub } from './hubs.js'
 import sunIcon from './assets/images/ic_sun.svg'
 import moonIcon from './assets/images/ic_moon.svg'
+import copyIcon from './assets/images/ic_copy.svg'
 
 
 const closeLeftSidebar = document.querySelector(".close-sidebar")
@@ -40,7 +43,7 @@ swapThemeIcon.addEventListener('click', () => {
         root.dataset.theme = newTheme
         localStorage.setItem("theme", newTheme)
         onSetTheme(newTheme)
-        updateTheme()
+        try { updateTheme() } catch (err) { reportError("updateTheme", err) }
     }
 
     if (!document.startViewTransition) {
@@ -259,53 +262,133 @@ const getActiveTab = () => state.tabs.find(tab => tab.id === state.activeTabId)
 const findTab = (id) => state.tabs.find(tab => tab.id === id)
 const field = (name) => rightSidebar.querySelector(`[data-field="${name}"]`)
 
-const formatToken = (value) => value.toLocaleString("en-US", { maximumFractionDigits: 6 })
+function createCopyButton(value) {
+    const button = document.createElement("button")
+    button.className = "copy-button"
+    button.dataset.copyValue = value
+    button.title = "Copy address"
 
-function createTokenItem(token) {
+    const img = document.createElement("img")
+    img.className = "icon copy"
+    img.src = copyIcon
+    button.append(img)
+    return button
+}
+
+// Одна строка "From"/"To": подпись + (метка | короткий адрес) + кнопка копирования полного адреса
+function createAddressRow(label, value, tab, node) {
     const row = document.createElement("div")
     row.className = "transfer-row"
 
-    const mint = document.createElement("span")
-    mint.className = "transfer-address"
-    mint.textContent = shortAddress(token.mint)
-    mint.title = token.mint
+    const name = document.createElement("span")
+    name.textContent = label
 
-    const amount = document.createElement("span")
-    amount.className = "transfer-amount " + (token.amount > 0 ? "dir-in" : "dir-out")
-    amount.textContent = (token.amount > 0 ? "+" : "-") + formatToken(Math.abs(token.amount))
+    const box = document.createElement("div")
+    box.className = "transfer-address-box"
 
-    row.append(mint, amount)
+    const hub = getHub(tab.network, value)
+    const walletLabel = value === tab.address ? "This wallet" : value === node.owner ? "Traced wallet" : null
+
+    const addr = document.createElement("span")
+    addr.className = "transfer-address"
+    addr.title = value
+
+    if (walletLabel) {
+        addr.textContent = walletLabel
+        addr.classList.add("is-main")
+    } else if (hub) {
+        addr.textContent = hub.name
+        addr.classList.add("is-hub")
+    } else {
+        addr.textContent = shortAddress(value)
+    }
+    box.append(addr)
+
+    // у меток ("This wallet", хаб) рядом показываем и короткий адрес, чтобы его было видно
+    if (walletLabel || hub) {
+        const short = document.createElement("span")
+        short.className = "transfer-short"
+        short.textContent = shortAddress(value)
+        box.append(short)
+    }
+
+    box.append(createCopyButton(value))
+    row.append(name, box)
     return row
 }
 
-function createTransferItem(transfer, address) {
+// Под исходящим переводом: хаб -> пометка, уже прослежено -> статус, иначе кнопка Trace
+function createTraceFooter(transfer, tab, node) {
+    const peer = transfer.to
+    if (transfer.from !== node.owner || peer === node.owner || peer === tab.address) return null
+
+    const hub = getHub(tab.network, peer)
+    if (hub) {
+        const note = document.createElement("p")
+        note.className = "trace-note is-hub"
+        note.textContent = `Hub: ${hub.name} — funds mix here, tracing stops`
+        return note
+    }
+
+    const existing = tab.graphData.nodes.find(n => n.id === peer)
+    const since = node.blockTime ?? 0
+    if (existing && existing.traced && existing.since <= since) {
+        const note = document.createElement("p")
+        note.className = "trace-note"
+        note.textContent = `Traced: ${existing.traceCount} outgoing tx since ${new Date(existing.since * 1000).toLocaleDateString("ru-RU")}`
+        return note
+    }
+
+    const button = document.createElement("button")
+    button.className = "trace-button"
+    button.textContent = "Trace funds →"
+    button.addEventListener("click", () => traceFrom(tab, node, peer, button))
+    return button
+}
+
+function createTransferItem(transfer, tab, node) {
     const item = document.createElement("div")
     item.className = "transfer-item"
 
-    for (const [label, value] of [["From", transfer.from], ["To", transfer.to]]) {
-        const row = document.createElement("div")
-        row.className = "transfer-row"
+    item.append(createAddressRow("From", transfer.from, tab, node))
+    item.append(createAddressRow("To", transfer.to, tab, node))
 
-        const name = document.createElement("span")
-        name.textContent = label
-
-        const addr = document.createElement("span")
-        addr.className = "transfer-address"
-        addr.textContent = value === address ? "This wallet" : shortAddress(value)
-        addr.title = value
-        addr.classList.toggle("is-main", value === address)
-
-        row.append(name, addr)
-        item.append(row)
-    }
-
-    const incoming = transfer.to === address
+    const incoming = transfer.to === node.owner
     const amount = document.createElement("div")
     amount.className = "transfer-amount " + (incoming ? "dir-in" : "dir-out")
     amount.textContent = (incoming ? "+" : "-") + formatSol(transfer.amount) + " SOL"
     item.append(amount)
 
+    const footer = createTraceFooter(transfer, tab, node)
+    if (footer) item.append(footer)
+
     return item
+}
+
+// Прослеживание: берём транзакции получателя ОТ времени выбранной транзакции и до сейчас.
+// Граф не пересоздаётся и не прячется — новые узлы просто добавляются.
+async function traceFrom(tab, node, address, button) {
+    if (tab.tracing) return
+    tab.tracing = true
+    button.disabled = true
+    button.textContent = "Loading..."
+
+    let ok = false
+    try {
+        const transactions = await GetWalletTransactionsSince(address, tab.limit, node.blockTime ?? 0)
+        if (findTab(tab.id)) {
+            tab.graphData = traceWallet(tab.network, tab.graphData, node, address, transactions)
+            ok = true
+        }
+    } catch (err) {
+        reportError("trace", err)
+        button.textContent = "Error — retry"
+        button.disabled = false
+    } finally {
+        tab.tracing = false
+    }
+
+    if (ok) renderScreen()
 }
 
 function fillTxPanel(tab, node) {
@@ -319,7 +402,7 @@ function fillTxPanel(tab, node) {
 
     field("status").textContent = node.failed ? "Failed" : "Success"
     field("net").textContent =
-        (node.delta > 0 ? "+" : node.delta < 0 ? "-" : "") + formatSol(Math.abs(node.delta)) + " SOL"
+        (node.net > 0 ? "+" : node.net < 0 ? "-" : "") + formatSol(Math.abs(node.net)) + " SOL"
     field("fee").textContent = formatSol(node.fee) + " SOL"
     field("income").textContent = node.incoming > 0 ? "+" + formatSol(node.incoming) + " SOL" : "0"
     field("outcome").textContent = node.outgoing > 0 ? "-" + formatSol(node.outgoing) + " SOL" : "0"
@@ -332,18 +415,8 @@ function fillTxPanel(tab, node) {
         list.replaceChildren(empty)
     } else {
         list.replaceChildren(
-            ...node.transfers.map(transfer => createTransferItem(transfer, tab.address))
+            ...node.transfers.map(transfer => createTransferItem(transfer, tab, node))
         )
-    }
-
-    const tokenList = rightSidebar.querySelector(".token-list")
-    if (node.tokens.length === 0) {
-        const empty = document.createElement("p")
-        empty.className = "transfer-empty"
-        empty.textContent = "No token changes"
-        tokenList.replaceChildren(empty)
-    } else {
-        tokenList.replaceChildren(...node.tokens.map(createTokenItem))
     }
 }
 
@@ -376,15 +449,21 @@ function renderScreen() {
         limitError.classList.toggle("hidden", !tab.error)
     }
 
-    if (stage === "graph") {
-        if (shownGraphData !== tab.graphData) {
-            shownGraphData = tab.graphData
-            setGraphData(tab.graphData)
-        }
-        selectNode(tab.selectedId)
+    if (selected) {
+        try { fillTxPanel(tab, selected) } catch (err) { reportError("fillTxPanel", err) }
     }
 
-    if (selected) fillTxPanel(tab, selected)
+    if (stage === "graph") {
+        try {
+            if (shownGraphData !== tab.graphData) {
+                shownGraphData = tab.graphData
+                setGraphData(tab.graphData)
+            }
+            selectNode(tab.selectedId)
+        } catch (err) {
+            reportError("graph", err)
+        }
+    }
 }
 
 function submitAddress() {
@@ -417,7 +496,7 @@ async function startLoading() {
         const transactions = await GetWalletTransactions(tab.address, limit)
         if (!findTab(tab.id)) return
 
-        const data = buildGraphData(tab.address, transactions)
+        const data = buildGraphData(tab.network, tab.address, transactions)
         if (data.nodes.length === 1) {
             tab.error = "No SOL transfers found in the last " + limit + " transactions"
             tab.stage = "limit"
@@ -456,7 +535,10 @@ onNodeSelect((node) => {
 rightSidebar.addEventListener("click", (event) => {
     const button = event.target.closest(".copy-button")
     if (!button) return
-    navigator.clipboard.writeText(field(button.dataset.copyField).textContent)
+    const value = button.dataset.copyValue ?? field(button.dataset.copyField).textContent
+    navigator.clipboard.writeText(value)
+    button.classList.add("copied")
+    setTimeout(() => button.classList.remove("copied"), 700)
 })
 
 function addTab() {
@@ -471,7 +553,8 @@ function addTab() {
             limit: DEFAULT_LIMIT,
             graphData: null,
             selectedId: null,
-            error: null
+            error: null,
+            tracing: false
         })
 
         state.activeTabId = id
