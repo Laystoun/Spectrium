@@ -15,9 +15,12 @@ type App struct {
 }
 
 type TransferView struct {
-	From   string `json:"from"`
-	To     string `json:"to"`
-	Amount uint64 `json:"amount"`
+	From     string `json:"from"`
+	To       string `json:"to"`
+	Amount   uint64 `json:"amount"`
+	Mint     string `json:"mint"`
+	Decimals int    `json:"decimals"`
+	Symbol   string `json:"symbol"`
 }
 
 type TxView struct {
@@ -89,7 +92,14 @@ func buildTxView(s solana.SignatureInfo, tx *solana.Transaction, address string)
 
 	views := make([]TransferView, 0, len(transfers))
 	for _, t := range transfers {
-		views = append(views, TransferView{From: t.From, To: t.To, Amount: t.Amount})
+		views = append(views, TransferView{
+			From:     t.From,
+			To:       t.To,
+			Amount:   t.Amount,
+			Mint:     t.Mint,
+			Decimals: t.Decimals,
+			Symbol:   solana.TokenSymbol(t.Mint),
+		})
 	}
 
 	var blockTime int64

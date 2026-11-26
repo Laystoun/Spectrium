@@ -18,6 +18,8 @@ type Meta struct {
 	Fee               uint64             `json:"fee"`
 	Err               *json.RawMessage   `json:"err"`
 	InnerInstructions []InnerInstruction `json:"innerInstructions"`
+	PreTokenBalances  []TokenBalance     `json:"preTokenBalances"`
+	PostTokenBalances []TokenBalance     `json:"postTokenBalances"`
 }
 
 type TokenBalance struct {

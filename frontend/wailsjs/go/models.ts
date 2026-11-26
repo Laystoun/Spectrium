@@ -4,6 +4,9 @@ export namespace main {
 	    from: string;
 	    to: string;
 	    amount: number;
+	    mint: string;
+	    decimals: number;
+	    symbol: string;
 	
 	    static createFrom(source: any = {}) {
 	        return new TransferView(source);
@@ -14,6 +17,9 @@ export namespace main {
 	        this.from = source["from"];
 	        this.to = source["to"];
 	        this.amount = source["amount"];
+	        this.mint = source["mint"];
+	        this.decimals = source["decimals"];
+	        this.symbol = source["symbol"];
 	    }
 	}
 	export class TxView {
@@ -65,6 +71,8 @@ export namespace solana {
 	    From: string;
 	    To: string;
 	    Amount: number;
+	    Mint: string;
+	    Decimals: number;
 	    ProgramID: string;
 	    Kind: string;
 	
@@ -77,6 +85,8 @@ export namespace solana {
 	        this.From = source["From"];
 	        this.To = source["To"];
 	        this.Amount = source["Amount"];
+	        this.Mint = source["Mint"];
+	        this.Decimals = source["Decimals"];
 	        this.ProgramID = source["ProgramID"];
 	        this.Kind = source["Kind"];
 	    }

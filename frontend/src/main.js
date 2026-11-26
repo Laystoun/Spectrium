@@ -3,7 +3,11 @@ import './style.css';
 import { reportError } from './diagnostics.js'
 import { GetWalletTransactions, GetWalletTransactionsSince } from '../wailsjs/go/main/App'
 import { setGraphData, selectNode, onNodeSelect, updateTheme } from './graph.js'
-import { buildGraphData, traceWallet, formatSol, shortAddress } from './graphData.js'
+import { BrowserOpenURL } from '../wailsjs/runtime/runtime'
+import {
+    buildGraphData, traceWallet, formatSol, formatAmount, shortAddress,
+    assetLabel, signedAmount, summarizeAssets
+} from './graphData.js'
 import { getHub } from './hubs.js'
 import sunIcon from './assets/images/ic_sun.svg'
 import moonIcon from './assets/images/ic_moon.svg'
@@ -356,7 +360,9 @@ function createTransferItem(transfer, tab, node) {
     const incoming = transfer.to === node.owner
     const amount = document.createElement("div")
     amount.className = "transfer-amount " + (incoming ? "dir-in" : "dir-out")
-    amount.textContent = (incoming ? "+" : "-") + formatSol(transfer.amount) + " SOL"
+    amount.textContent = (incoming ? "+" : "-") +
+        formatAmount(transfer.amount, transfer.decimals ?? 9) + " " + assetLabel(transfer)
+    if (transfer.mint) amount.title = "Mint: " + transfer.mint
     item.append(amount)
 
     const footer = createTraceFooter(transfer, tab, node)
@@ -391,33 +397,112 @@ async function traceFrom(tab, node, address, button) {
     if (ok) renderScreen()
 }
 
+const joinOrZero = (parts) => parts.length ? parts.join(", ") : "0"
+
 function fillTxPanel(tab, node) {
     field("network-name").textContent = "Solana"
     field("header-address").textContent = shortAddress(tab.address)
     field("signature").textContent = node.id
-    field("time").textContent = node.blockTime ? new Date(node.blockTime * 1000).toLocaleString("ru-RU") : "-"
+    field("time").textContent = node.blockTime
+        ? new Date(node.blockTime * 1000).toLocaleString("ru-RU", { timeZoneName: "short" })
+        : "-"
     field("direction").textContent =
-        { in: "Incoming", out: "Outgoing", none: "No SOL change" }[node.direction]
+        { in: "Incoming", out: "Outgoing", mixed: "Mixed (swap)", none: "No balance change" }[node.direction]
 
-
+    const assets = node.assets ?? []
     field("status").textContent = node.failed ? "Failed" : "Success"
-    field("net").textContent =
-        (node.net > 0 ? "+" : node.net < 0 ? "-" : "") + formatSol(Math.abs(node.net)) + " SOL"
+    field("net").textContent = joinOrZero(assets.filter(a => a.net !== 0).map(a => signedAmount(a.net, a)))
     field("fee").textContent = formatSol(node.fee) + " SOL"
-    field("income").textContent = node.incoming > 0 ? "+" + formatSol(node.incoming) + " SOL" : "0"
-    field("outcome").textContent = node.outgoing > 0 ? "-" + formatSol(node.outgoing) + " SOL" : "0"
+    field("income").textContent = joinOrZero(assets.filter(a => a.incoming > 0).map(a => signedAmount(a.incoming, a)))
+    field("outcome").textContent = joinOrZero(assets.filter(a => a.outgoing > 0).map(a => signedAmount(-a.outgoing, a)))
 
     const list = rightSidebar.querySelector(".transfer-list")
     if (node.transfers.length === 0) {
         const empty = document.createElement("p")
         empty.className = "transfer-empty"
-        empty.textContent = "No direct SOL transfers (program interaction)"
+        empty.textContent = "No direct transfers (program interaction)"
         list.replaceChildren(empty)
     } else {
         list.replaceChildren(
             ...node.transfers.map(transfer => createTransferItem(transfer, tab, node))
         )
     }
+}
+
+function walletType(tab, node) {
+    if (node.id === tab.address) return "Searched wallet"
+    if (node.type === "hub") return `${node.hub.name} (${node.hub.kind})`
+    if (node.traced) return "Traced wallet"
+    return "Wallet"
+}
+
+function createAssetRow(asset) {
+    const row = document.createElement("div")
+    row.className = "asset-row"
+
+    const name = document.createElement("span")
+    name.className = "asset-name" + (asset.known ? "" : " is-unknown")
+    name.textContent = asset.label
+    if (asset.mint) name.title = "Mint: " + asset.mint
+
+    const values = document.createElement("div")
+    values.className = "asset-values"
+
+    if (asset.incoming > 0) {
+        const inEl = document.createElement("span")
+        inEl.className = "dir-in"
+        inEl.textContent = "+" + formatAmount(asset.incoming, asset.decimals)
+        values.append(inEl)
+    }
+    if (asset.outgoing > 0) {
+        const outEl = document.createElement("span")
+        outEl.className = "dir-out"
+        outEl.textContent = "-" + formatAmount(asset.outgoing, asset.decimals)
+        values.append(outEl)
+    }
+
+    row.append(name, values)
+    return row
+}
+
+function fillWalletPanel(tab, node) {
+    const address = node.id
+    field("header-address").textContent = shortAddress(address)
+    field("wallet-address").textContent = address
+    field("wallet-type").textContent = walletType(tab, node)
+
+    const related = tab.graphData.nodes.filter(n =>
+        n.type === "tx" && n.transfers.some(t => t.from === address || t.to === address)
+    )
+    field("wallet-tx-count").textContent = related.length
+
+    const sinceLine = rightSidebar.querySelector('[data-line="wallet-since"]')
+    const showSince = !!node.traced && node.since > 0
+    sinceLine.classList.toggle("hidden", !showSince)
+    if (showSince) field("wallet-since").textContent = new Date(node.since * 1000).toLocaleDateString("ru-RU")
+
+    rightSidebar.querySelector('[data-action="open-tab"]').classList.toggle("hidden", address === tab.address)
+
+    const assets = summarizeAssets(related.flatMap(n => n.transfers), address)
+    const totals = field("wallet-totals")
+    if (assets.length === 0) {
+        const empty = document.createElement("p")
+        empty.className = "transfer-empty"
+        empty.textContent = "No transfers in the graph yet"
+        totals.replaceChildren(empty)
+    } else {
+        totals.replaceChildren(...assets.map(createAssetRow))
+    }
+}
+
+function fillPanel(tab, node) {
+    const isTx = node.type === "tx"
+    field("panel-title").textContent = isTx ? "Transaction info" : "Wallet info"
+    rightSidebar.querySelectorAll(".tx-only").forEach(el => el.classList.toggle("hidden", !isTx))
+    rightSidebar.querySelectorAll(".wallet-only").forEach(el => el.classList.toggle("hidden", isTx))
+
+    if (isTx) fillTxPanel(tab, node)
+    else fillWalletPanel(tab, node)
 }
 
 function renderScreen() {
@@ -450,7 +535,7 @@ function renderScreen() {
     }
 
     if (selected) {
-        try { fillTxPanel(tab, selected) } catch (err) { reportError("fillTxPanel", err) }
+        try { fillPanel(tab, selected) } catch (err) { reportError("fillPanel", err) }
     }
 
     if (stage === "graph") {
@@ -498,7 +583,7 @@ async function startLoading() {
 
         const data = buildGraphData(tab.network, tab.address, transactions)
         if (data.nodes.length === 1) {
-            tab.error = "No SOL transfers found in the last " + limit + " transactions"
+            tab.error = "No transfers found in the last " + limit + " transactions"
             tab.stage = "limit"
         } else {
             tab.graphData = data
@@ -528,8 +613,21 @@ limitInput.addEventListener("keydown", (event) => {
 onNodeSelect((node) => {
     const tab = getActiveTab()
     if (!tab || tab.stage !== "graph") return
-    tab.selectedId = node && node.type === "tx" ? node.id : null
+    tab.selectedId = node ? node.id : null
     renderScreen()
+})
+
+rightSidebar.addEventListener("click", (event) => {
+    const button = event.target.closest("[data-action]")
+    if (!button) return
+    const address = field("wallet-address").textContent
+    if (!ADDRESS_PATTERN.test(address)) return
+
+    if (button.dataset.action === "solscan") {
+        BrowserOpenURL("https://solscan.io/account/" + address)
+    } else if (button.dataset.action === "open-tab") {
+        addTab(address)
+    }
 })
 
 rightSidebar.addEventListener("click", (event) => {
@@ -541,15 +639,15 @@ rightSidebar.addEventListener("click", (event) => {
     setTimeout(() => button.classList.remove("copied"), 700)
 })
 
-function addTab() {
+function addTab(address = null) {
     flip(() => {
         const id = nextTabId++
 
         state.tabs.push({
             id: id,
             network: "solana",
-            address: null,
-            stage: "input",
+            address: address,
+            stage: address ? "limit" : "input",
             limit: DEFAULT_LIMIT,
             graphData: null,
             selectedId: null,
@@ -563,6 +661,6 @@ function addTab() {
     })
 }
 
-addTabButton.addEventListener("click", addTab)
+addTabButton.addEventListener("click", () => addTab())
 
 if (state.tabs.length === 0) addTab()

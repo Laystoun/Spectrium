@@ -1,11 +1,66 @@
 import { getHub } from './hubs.js'
 
-const LAMPORTS = 1_000_000_000
+const SOL_DECIMALS = 9
 
-export const formatSol = (lamports) => String(Number((lamports / LAMPORTS).toFixed(6)))
+export function formatAmount(raw, decimals) {
+    const value = Number(raw) / 10 ** decimals
+    return value.toLocaleString("en-US", { maximumFractionDigits: Math.min(decimals, 6) })
+}
+
+export const formatSol = (lamports) => formatAmount(lamports, SOL_DECIMALS)
 
 export const shortAddress = (address) =>
     address.length > 12 ? `${address.slice(0, 4)}....${address.slice(-4)}` : address
+
+export function assetLabel(transfer) {
+    if (transfer.symbol) return transfer.symbol
+    if (!transfer.mint) return "SOL"
+    return shortAddress(transfer.mint)
+}
+
+export function signedAmount(raw, asset) {
+    const sign = raw > 0 ? "+" : raw < 0 ? "-" : ""
+    return sign + formatAmount(Math.abs(raw), asset.decimals) + " " + asset.label
+}
+
+export function summarizeAssets(transfers, address) {
+    const byMint = new Map()
+
+    for (const t of transfers) {
+        const isIn = t.to === address
+        const isOut = t.from === address
+        if (isIn === isOut) continue
+
+        const mint = t.mint ?? ""
+        let asset = byMint.get(mint)
+        if (!asset) {
+            asset = {
+                mint,
+                label: assetLabel(t),
+                known: !mint || !!t.symbol,
+                decimals: t.decimals ?? SOL_DECIMALS,
+                incoming: 0,
+                outgoing: 0,
+                net: 0
+            }
+            byMint.set(mint, asset)
+        }
+
+        if (isIn) asset.incoming += t.amount
+        else asset.outgoing += t.amount
+    }
+
+    const assets = [...byMint.values()]
+    for (const a of assets) a.net = a.incoming - a.outgoing
+    return assets
+}
+
+function txLabel(assets) {
+    const parts = assets.filter(a => a.net !== 0).map(a => signedAmount(a.net, a))
+    if (parts.length === 0) return "0"
+    if (parts.length <= 2) return parts.join(" / ")
+    return `${parts[0]} (+${parts.length - 1} more)`
+}
 
 // force-graph после инициализации заменяет source/target в ссылках на объекты узлов
 const endId = (end) => (typeof end === "object" ? end.id : end)
@@ -25,10 +80,6 @@ function hubNode(address, hub) {
     return { id: address, type: "hub", val: 5, label: hub.name, hub }
 }
 
-// Добавляет в граф транзакции кошелька `owner`.
-// Ничего не мутирует в `data`: возвращает только НОВЫЕ узлы и связи.
-//  - onlyOutgoing: оставить только переводы ОТ owner (для прослеживания «куда ушло дальше»)
-//  - anchor: узел, рядом с которым появятся новые узлы
 export function expandGraph(network, data, owner, transactions, { onlyOutgoing = false, anchor = null } = {}) {
     const ids = new Set(data.nodes.map(node => node.id))
     const nodes = []
@@ -47,16 +98,10 @@ export function expandGraph(network, data, owner, transactions, { onlyOutgoing =
         if (onlyOutgoing) transfers = transfers.filter(t => t.from === owner)
         if (transfers.length === 0) continue
 
-        let incoming = 0
-        let outgoing = 0
-        for (const t of transfers) {
-            if (t.to === owner) incoming += t.amount
-            else outgoing += t.amount
-        }
-
-        const net = incoming - outgoing
-        const direction = net > 0 ? "in" : net < 0 ? "out" : "none"
-        const sign = net > 0 ? "+" : net < 0 ? "-" : ""
+        const assets = summarizeAssets(transfers, owner)
+        const hasIn = assets.some(a => a.net > 0)
+        const hasOut = assets.some(a => a.net < 0)
+        const direction = hasIn && hasOut ? "mixed" : hasIn ? "in" : hasOut ? "out" : "none"
 
         addNode({
             id: tx.signature,
@@ -64,14 +109,12 @@ export function expandGraph(network, data, owner, transactions, { onlyOutgoing =
             val: 2,
             owner,
             direction,
-            incoming,
-            outgoing,
-            net,
+            assets,
             fee: tx.fee ?? 0,
             failed: !!tx.failed,
             blockTime: tx.blockTime,
             transfers,
-            label: sign + formatSol(Math.abs(net))
+            label: txLabel(assets)
         })
 
         links.push(
@@ -80,7 +123,6 @@ export function expandGraph(network, data, owner, transactions, { onlyOutgoing =
                 : { source: owner, target: tx.signature, direction }
         )
 
-        // Хабы (биржи/DEX) сразу рисуем узлами; обычные адреса — только по кнопке Trace
         for (const t of transfers) {
             const incomingTransfer = t.to === owner
             const peer = incomingTransfer ? t.from : t.to
@@ -107,10 +149,6 @@ export function buildGraphData(network, address, transactions) {
     return { nodes: [wallet, ...extra.nodes], links: extra.links }
 }
 
-// Прослеживание: получатель `address` из транзакции `txNode`.
-// `transactions` — его транзакции, начиная со времени txNode (их грузит бэкенд).
-// Возвращает НОВЫЙ объект данных; существующие узлы остаются теми же объектами,
-// поэтому их позиции в графе сохраняются.
 export function traceWallet(network, data, txNode, address, transactions) {
     const nodes = [...data.nodes]
     const links = [...data.links]

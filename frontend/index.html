@@ -72,7 +72,7 @@
     <div class="sidebar right closed">
         <div class="resizer right" data-side="right"></div>
         <div class="info-card tx-header">
-            <h3 class="info-card-title">Transaction info</h3>
+            <h3 class="info-card-title" data-field="panel-title">Transaction info</h3>
             <div class="tx-header-row">
                 <span class="tx-network">
                     <img class="icon-network" src="src/assets/images/ic_solana.svg">
@@ -83,7 +83,7 @@
             </div>
         </div>
 
-        <div class="info-card">
+        <div class="info-card tx-only">
             <div class="card-accent"></div>
             <h4 class="info-card-title">Signature</h4>
             <div class="info-row">
@@ -101,10 +101,34 @@
             <p class="info-line">Out: <span data-field="outcome">-</span></p>
         </div>
 
-        <div class="info-card">
+        <div class="info-card tx-only">
             <div class="card-accent"></div>
             <h4 class="info-card-title">Transfers</h4>
             <div class="transfer-list"></div>
+        </div>
+
+        <div class="info-card wallet-only hidden">
+            <div class="card-accent"></div>
+            <h4 class="info-card-title">Address</h4>
+            <div class="info-row">
+                <span data-field="wallet-address">-</span>
+                <button class="copy-button" data-copy-field="wallet-address">
+                    <img class="icon copy" src="src/assets/images/ic_copy.svg">
+                </button>
+            </div>
+            <p class="info-line">Type: <span data-field="wallet-type">-</span></p>
+            <p class="info-line">Transactions in graph: <span data-field="wallet-tx-count">-</span></p>
+            <p class="info-line hidden" data-line="wallet-since">Traced since: <span data-field="wallet-since">-</span></p>
+            <div class="wallet-actions">
+                <button class="trace-button" data-action="open-tab">Open in new tab</button>
+                <button class="trace-button" data-action="solscan">View on Solscan</button>
+            </div>
+        </div>
+
+        <div class="info-card wallet-only hidden">
+            <div class="card-accent"></div>
+            <h4 class="info-card-title">Totals in graph</h4>
+            <div class="token-list" data-field="wallet-totals"></div>
         </div>
     </div>
 

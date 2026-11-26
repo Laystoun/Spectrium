@@ -735,3 +735,39 @@ body {
     flex-direction: column;
     gap: 8px;
 }
+
+.wallet-actions {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    margin-top: 8px;
+}
+
+.wallet-actions .trace-button {
+    margin-top: 0;
+}
+
+.asset-row {
+    display: flex;
+    justify-content: space-between;
+    align-items: baseline;
+    gap: 8px;
+    font-size: 13px;
+}
+
+.asset-name {
+    font-family: var(--font-mono);
+    font-weight: 600;
+}
+
+.asset-name.is-unknown {
+    font-weight: 400;
+    opacity: 0.75;
+}
+
+.asset-values {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-end;
+    gap: 2px;
+}
