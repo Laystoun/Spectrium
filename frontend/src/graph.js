@@ -24,6 +24,8 @@ const PRESS_SCALE = 0.93
 const SCALE_TAU = 45      // мс, скорость анимации масштаба
 const HIT_PADDING = 6     // px, запас вокруг узла для попадания
 const CLICK_SLOP = 5      // px, максимальный сдвиг курсора для клика
+const FADE_TAU = 70       // мс, скорость появления/исчезновения узлов при фильтрации
+const SHOWN_MIN = 0.02    // ниже этой прозрачности узел считается скрытым
 
 let palette = {}
 let selectedId = null
@@ -37,6 +39,27 @@ let panning = null
 let press = null
 let scaleFrame = 0
 let scaleLastT = 0
+let visibleIds = null     // Set id видимых узлов; null — показывать всё
+let hoverHandler = () => {}
+
+const alphaOf = (end) => (end && typeof end === "object" ? (end.uiAlpha ?? 1) : 1)
+const isShown = (node) => (node.uiAlpha ?? 1) > SHOWN_MIN
+const linkAlpha = (link) => Math.min(alphaOf(link.source), alphaOf(link.target))
+
+// Добавляет прозрачность к цвету вида #rrggbb или rgb(a)(...)
+function withAlpha(color, a) {
+    if (a >= 0.999 || !color) return color
+    if (color.startsWith("#") && color.length === 7) {
+        return color + Math.round(a * 255).toString(16).padStart(2, "0")
+    }
+    const m = color.match(/^rgba?\(([^)]+)\)$/)
+    if (m) {
+        const p = m[1].split(",").map(part => part.trim())
+        const base = p[3] !== undefined ? parseFloat(p[3]) : 1
+        return `rgba(${p[0]}, ${p[1]}, ${p[2]}, ${base * a})`
+    }
+    return color
+}
 
 function readPalette() {
     const css = getComputedStyle(document.documentElement)
@@ -69,8 +92,10 @@ function nodeColor(node) {
 const baseRadius = (node) => Math.sqrt(node.val) * NODE_REL_SIZE
 
 function drawNode(node, ctx, globalScale) {
+    if (!isShown(node)) return
     const base = baseRadius(node)
     const radius = base * (node.uiScale ?? 1)
+    ctx.globalAlpha = node.uiAlpha ?? 1
 
     ctx.beginPath()
     ctx.arc(node.x, node.y, radius, 0, 2 * Math.PI)
@@ -89,9 +114,11 @@ function drawNode(node, ctx, globalScale) {
     ctx.textBaseline = "top"
     ctx.fillStyle = palette.label
     ctx.fillText(node.label, node.x, node.y + base + 3 / globalScale)
+    ctx.globalAlpha = 1
 }
 
 function paintPointerArea(node, color, ctx, globalScale) {
+    if (!isShown(node)) return
     ctx.fillStyle = color
     ctx.beginPath()
     ctx.arc(node.x, node.y, baseRadius(node) + HIT_PADDING / globalScale, 0, 2 * Math.PI)
@@ -102,6 +129,7 @@ function animateScales(now) {
     const dt = Math.min(now - scaleLastT, 50)
     scaleLastT = now
     const f = 1 - Math.exp(-dt / SCALE_TAU)
+    const fadeF = 1 - Math.exp(-dt / FADE_TAU)
     let moving = false
 
     for (const node of graph.graphData().nodes) {
@@ -112,6 +140,16 @@ function animateScales(now) {
             node.uiScale = target
         } else {
             node.uiScale = next
+            moving = true
+        }
+
+        const targetAlpha = visibleIds && !visibleIds.has(node.id) ? 0 : 1
+        const currentAlpha = node.uiAlpha ?? 1
+        const nextAlpha = currentAlpha + (targetAlpha - currentAlpha) * fadeF
+        if (Math.abs(targetAlpha - nextAlpha) < 0.01) {
+            node.uiAlpha = targetAlpha
+        } else {
+            node.uiAlpha = nextAlpha
             moving = true
         }
     }
@@ -133,7 +171,7 @@ function nodeAt(screenX, screenY) {
     let bestDist = Infinity
 
     for (const node of graph.graphData().nodes) {
-        if (node.x == null || node.y == null) continue
+        if (node.x == null || node.y == null || !isShown(node)) continue
         const dist = Math.hypot(node.x - point.x, node.y - point.y)
         const reach = baseRadius(node) + HIT_PADDING / k
         if (dist <= reach && dist < bestDist) {
@@ -172,11 +210,13 @@ const graph = ForceGraph()(container)
     .nodeCanvasObjectMode(() => "replace")
     .nodeCanvasObject(drawNode)
     .nodePointerAreaPaint(paintPointerArea)
-    .linkColor(() => palette.link)
+    .nodeVisibility(isShown)
+    .linkVisibility(link => linkAlpha(link) > SHOWN_MIN)
+    .linkColor(link => withAlpha(palette.link, linkAlpha(link)))
     .linkWidth(2.5)
     .linkDirectionalArrowLength(link => link.direction === "none" || link.direction === "mixed" ? 0 : 7)
     .linkDirectionalArrowRelPos(0.5)
-    .linkDirectionalArrowColor(link => directionColor(link.direction))
+    .linkDirectionalArrowColor(link => withAlpha(directionColor(link.direction), linkAlpha(link)))
     .enableZoomInteraction(false)
     .minZoom(MIN_ZOOM)
     .maxZoom(MAX_ZOOM)
@@ -185,6 +225,7 @@ const graph = ForceGraph()(container)
     .cooldownTime(20000)
     .onNodeHover(node => {
         hoveredId = node ? node.id : null
+        hoverHandler(node)
         kickScaleAnimation()
     })
     .onNodeDrag(trackDrag)
@@ -315,6 +356,21 @@ export function selectNode(id) {
 
 export function onNodeSelect(handler) {
     clickHandler = handler
+}
+
+export function onNodeHoverChange(handler) {
+    hoverHandler = handler
+}
+
+// ids — Set id видимых узлов или null (показывать всё). Узлы плавно появляются/исчезают.
+export function setVisibility(ids) {
+    visibleIds = ids
+    if (!hasData) return
+    for (const node of graph.graphData().nodes) {
+        // новые узлы сразу рождаются в нужном состоянии, без «мигания»
+        if (node.uiAlpha == null) node.uiAlpha = ids && !ids.has(node.id) ? 0 : 1
+    }
+    kickScaleAnimation()
 }
 
 export function updateTheme() {
