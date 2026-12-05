@@ -2,7 +2,8 @@ import './diagnostics.js'
 import './style.css';
 import { reportError } from './diagnostics.js'
 import { GetWalletTransactions, GetWalletTransactionsSince } from '../wailsjs/go/main/App'
-import { setGraphData, selectNode, onNodeSelect, updateTheme } from './graph.js'
+import { setGraphData, selectNode, onNodeSelect, updateTheme, setVisibility, onNodeHoverChange } from './graph.js'
+import { initFilter, syncFilterUI, setHoveredNode, computeVisible, getPreview, newFilterState } from './filter.js'
 import { BrowserOpenURL } from '../wailsjs/runtime/runtime'
 import {
     buildGraphData, traceWallet, formatSol, formatAmount, shortAddress,
@@ -545,9 +546,16 @@ function renderScreen() {
                 setGraphData(tab.graphData)
             }
             selectNode(tab.selectedId)
+            setVisibility(computeVisible(tab, getPreview()))
         } catch (err) {
             reportError("graph", err)
         }
+    }
+
+    try {
+        syncFilterUI(tab, { graphShown: stage === "graph", sidebarOpen: !!selected })
+    } catch (err) {
+        reportError("filter", err)
     }
 }
 
@@ -652,7 +660,8 @@ function addTab(address = null) {
             graphData: null,
             selectedId: null,
             error: null,
-            tracing: false
+            tracing: false,
+            filter: newFilterState()
         })
 
         state.activeTabId = id
@@ -662,5 +671,26 @@ function addTab(address = null) {
 }
 
 addTabButton.addEventListener("click", () => addTab())
+
+/* Фильтр монет */
+
+initFilter({
+    getTab: getActiveTab,
+    // пользователь изменил фильтр: если выбранный узел скрыт — снимаем выбор и закрываем правую панель
+    onChange: () => {
+        const tab = getActiveTab()
+        if (!tab || tab.stage !== "graph") return
+        const visible = computeVisible(tab)
+        if (visible && tab.selectedId && !visible.has(tab.selectedId)) tab.selectedId = null
+        renderScreen()
+    },
+    // временный предпросмотр по Ctrl — только граф, без изменения выбора
+    onPreview: () => {
+        const tab = getActiveTab()
+        if (!tab || tab.stage !== "graph") return
+        setVisibility(computeVisible(tab, getPreview()))
+    }
+})
+onNodeHoverChange(setHoveredNode)
 
 if (state.tabs.length === 0) addTab()
